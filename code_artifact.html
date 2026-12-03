@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>광고비·배달앱 판촉비 다중회귀분석 대시보드</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 7px;
+      border-radius: 9999px;
+      background: #cbd5e1;
+      outline: none;
+    }
+    input[type="range"].ad-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #0d9488;
+      cursor: pointer;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(13, 148, 136, 0.45);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].promo-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #2563eb;
+      cursor: pointer;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.45);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col justify-between p-4 md:p-6 select-none">
+
+  <!-- 상단 헤더 및 모형 전환 탭 -->
+  <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
+    <div>
+      <div class="flex items-center gap-2.5">
+        <span class="inline-block w-2.5 h-6 rounded-full bg-indigo-600"></span>
+        <h1 class="text-xl md:text-2xl font-extrabold tracking-tight text-slate-900">
+          광고비 · 배달앱 판촉비 다중회귀분석 대시보드
+        </h1>
+      </div>
+      <p class="text-xs md:text-sm text-slate-500 mt-0.5 pl-5">
+        독립변수: 광고비(X₁), 배달앱 판촉비(X₂) → 종속변수: 물류 매출(Y) | 1~11월 확정 실적 및 12월 예산 예측
+      </p>
+    </div>
+
+    <!-- 회귀 모형 전환 토글 -->
+    <div class="inline-flex bg-slate-200/80 p-1 rounded-xl border border-slate-200 self-start sm:self-auto" id="modelTabContainer">
+      <button type="button" data-model="m11"
+        class="model-btn px-3.5 py-2 rounded-lg text-xs md:text-sm font-bold transition-all bg-white text-indigo-600 shadow-sm">
+        1~11월 전체 모형 (R²=43.3%)
+      </button>
+      <button type="button" data-model="m10"
+        class="model-btn px-3.5 py-2 rounded-lg text-xs md:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+        11월 이상치 제외 모형 (R²=56.4%)
+      </button>
+    </div>
+  </header>
+
+  <!-- 상단 4개 핵심 KPI 카드 -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 my-3 shrink-0">
+    <div class="bg-white rounded-xl border border-slate-200/90 px-4 py-3 shadow-xs">
+      <div class="text-xs font-semibold text-slate-500">다중회귀 방정식 (Y = b₁X₁ + b₂X₂ + c)</div>
+      <div id="kpiEquation" class="text-xs md:text-sm font-extrabold text-indigo-600 font-mono mt-1.5 truncate">
+        Y = 1.58X₁ + 2.51X₂ + 68.51억
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200/90 px-4 py-3 shadow-xs">
+      <div class="text-xs font-semibold text-slate-500">모델 설명력 (결정계수 R²)</div>
+      <div class="flex items-baseline gap-2 mt-1">
+        <span id="kpiR2" class="text-lg md:text-xl font-extrabold text-slate-900">43.3%</span>
+        <span id="kpiAdjR2" class="text-xs font-medium text-slate-500">(수정 R² 29.1%)</span>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200/90 px-4 py-3 shadow-xs">
+      <div class="text-xs font-semibold text-slate-500">표준화 영향력 비교 (Beta 계수)</div>
+      <div class="flex items-baseline gap-2 mt-1">
+        <span id="kpiBetaPromo" class="text-sm md:text-base font-extrabold text-blue-600">판촉 β=0.52</span>
+        <span class="text-xs text-slate-400">vs</span>
+        <span id="kpiBetaAd" class="text-sm md:text-base font-bold text-teal-600">광고 β=0.38</span>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200/90 px-4 py-3 shadow-xs">
+      <div class="text-xs font-semibold text-slate-500">12월 예산안 물류 예측치 (광고 0.52억 + 판촉 7.0억)</div>
+      <div class="flex items-baseline gap-2 mt-1">
+        <span id="kpiDecForecast" class="text-lg md:text-xl font-extrabold text-indigo-600">86.92억 원</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 메인 콘텐츠: 좌측 65% (8컬럼) 막대+선형 차트 / 우측 35% (4컬럼) What-If 시뮬레이터 -->
+  <main class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
+
+    <!-- 좌측 차트 영역 -->
+    <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 p-4 flex flex-col shadow-xs min-h-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
+        <h2 id="chartSubtitle" class="text-sm md:text-base font-bold text-slate-800">
+          월별 실제 물류 매출 vs 다중회귀 모형 예측 추이 (1월~12월)
+        </h2>
+        <div class="flex items-center gap-3 text-xs text-slate-500">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-xs bg-slate-300 inline-block"></span>1~10월 실적
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block"></span>11월 이상치(76.0억)
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-indigo-600 inline-block"></span>회귀 예측선
+          </span>
+        </div>
+      </div>
+      <div class="relative flex-1 min-h-0 w-full">
+        <canvas id="multiRegChart"></canvas>
+      </div>
+    </div>
+
+    <!-- 우측 What-If 시뮬레이터 패널 -->
+    <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 p-4 flex flex-col justify-between shadow-xs min-h-0">
+      <div>
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm md:text-base font-bold text-slate-800">예산 배분 시뮬레이터</h2>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+            2변수 동시 조정
+          </span>
+        </div>
+
+        <!-- 슬라이더 1: 월 광고비 -->
+        <div class="mt-2.5 bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+          <div class="flex items-baseline justify-between mb-1.5">
+            <span class="text-xs font-bold text-teal-700">월 광고비 (X₁)</span>
+            <span id="adValLabel" class="text-base font-extrabold text-teal-700">0.52억 원</span>
+          </div>
+          <input type="range" id="adSlider" class="ad-slider w-full" min="0" max="6.00" step="0.01" value="0.52" />
+          <div class="flex justify-between text-[10px] text-slate-400 font-medium mt-1">
+            <span>0.0억</span>
+            <span>3.0억</span>
+            <span>6.0억</span>
+          </div>
+        </div>
+
+        <!-- 슬라이더 2: 월 배달앱 판촉비 -->
+        <div class="mt-2 bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+          <div class="flex items-baseline justify-between mb-1.5">
+            <span class="text-xs font-bold text-blue-700">월 배달앱 판촉비 (X₂)</span>
+            <span id="promoValLabel" class="text-base font-extrabold text-blue-700">7.00억 원</span>
+          </div>
+          <input type="range" id="promoSlider" class="promo-slider w-full" min="2.50" max="8.00" step="0.05" value="7.00" />
+          <div class="flex justify-between text-[10px] text-slate-400 font-medium mt-1">
+            <span>2.5억</span>
+            <span>5.5억</span>
+            <span>8.0억</span>
+          </div>
+        </div>
+
+        <!-- 시나리오 프리셋 버튼 -->
+        <div class="grid grid-cols-3 gap-1.5 mt-2.5">
+          <button type="button" data-ad="0.51955618" data-promo="7.00"
+            class="preset-btn py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white border border-indigo-600 leading-tight transition-colors">
+            12월 예산안<br><span class="font-normal opacity-90">0.52 / 7.00억</span>
+          </button>
+          <button type="button" data-ad="5.499539" data-promo="7.13333625"
+            class="preset-btn py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-400 leading-tight transition-colors">
+            3월 최고 집행<br><span class="font-normal text-slate-500">5.50 / 7.13억</span>
+          </button>
+          <button type="button" data-ad="0.50" data-promo="7.08333333"
+            class="preset-btn py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-400 leading-tight transition-colors">
+            2027 계획안<br><span class="font-normal text-slate-500">0.50 / 7.08억</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 실시간 기여도 분해 및 예측 결과 -->
+      <div class="mt-2.5 bg-indigo-50/60 rounded-xl p-3 border border-indigo-100 space-y-1.5">
+        <div class="text-[11px] font-bold text-slate-600">물류 매출 구성 요소 분해 (월 기준)</div>
+        <div class="flex justify-between text-xs text-slate-600">
+          <span>기초 물류 매출 (절편 c)</span>
+          <span id="breakConst" class="font-semibold text-slate-800">68.51억 원</span>
+        </div>
+        <div class="flex justify-between text-xs text-teal-700">
+          <span id="breakAdLabel">+ 광고비 기여 (b₁X₁)</span>
+          <span id="breakAdVal" class="font-bold">+0.82억 원</span>
+        </div>
+        <div class="flex justify-between text-xs text-blue-700">
+          <span id="breakPromoLabel">+ 판촉비 기여 (b₂X₂)</span>
+          <span id="breakPromoVal" class="font-bold">+17.60억 원</span>
+        </div>
+        <div class="border-t border-indigo-200/80 pt-1.5 flex items-baseline justify-between">
+          <span class="text-xs font-extrabold text-slate-900">예상 월 물류 매출</span>
+          <span id="breakTotalMonth" class="text-lg font-extrabold text-indigo-700">86.92억 원</span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+          <span>연간(×12개월) 환산 규모</span>
+          <span id="breakTotalYear" class="font-bold text-slate-800">1,043.1억 원</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // 1. 1월~12월 데이터 (1월 판촉비 수정 반영)
+    const monthlyData = [
+      { month: "1월", ad_spend: 45132150, promo_spend: 283179245, actual_logistics: 7640177144 },
+      { month: "2월", ad_spend: 326296500, promo_spend: 309171938, actual_logistics: 7132871708 },
+      { month: "3월", ad_spend: 549953900, promo_spend: 713333625, actual_logistics: 9401906287 },
+      { month: "4월", ad_spend: 215281550, promo_spend: 321421486, actual_logistics: 8090172478 },
+      { month: "5월", ad_spend: 322359600, promo_spend: 416379570, actual_logistics: 8628202413 },
+      { month: "6월", ad_spend: 383881500, promo_spend: 308258301, actual_logistics: 8935279199 },
+      { month: "7월", ad_spend: 284226400, promo_spend: 451913790, actual_logistics: 8397796190 },
+      { month: "8월", ad_spend: 180769560, promo_spend: 596506005, actual_logistics: 8826357598 },
+      { month: "9월", ad_spend: 78640000, promo_spend: 489441041, actual_logistics: 8185962717 },
+      { month: "10월", ad_spend: 40300591, promo_spend: 576271919, actual_logistics: 9119489496 },
+      { month: "11월", ad_spend: 30416500, promo_spend: 595980000, actual_logistics: 7603509578 },
+      { month: "12월", ad_spend: 51955618, promo_spend: 700000000, actual_logistics: null }
+    ];
+
+    // 2. 다중회귀 모형 파라미터
+    const regressionModels = {
+      m11: {
+        label: "1~11월 전체 모형 (N=11)",
+        const: 6850636060.97,
+        b_ad: 1.578808,
+        b_promo: 2.513937,
+        r2: 0.4331,
+        adj_r2: 0.2913,
+        beta_ad: 0.3755,
+        beta_promo: 0.5208,
+        p_ad: 0.1967,
+        p_promo: 0.0865
+      },
+      m10: {
+        label: "11월 이상치 제외 모형 (N=10)",
+        const: 6778811418.70,
+        b_ad: 0.741663,
+        b_promo: 3.307346,
+        r2: 0.5641,
+        adj_r2: 0.4395,
+        beta_ad: 0.1745,
+        beta_promo: 0.6974,
+        p_ad: 0.5149,
+        p_promo: 0.0288
+      }
+    };
+
+    let currentModelKey = "m11";
+    let simAdEok = 51955618 / 100000000;   // 0.5196억
+    let simPromoEok = 700000000 / 100000000; // 7.00억
+
+    const toEok = (won) => won / 100000000;
+    const fmtEok = (won, digits = 2) => toEok(won).toFixed(digits) + "억";
+
+    const ctx = document.getElementById("multiRegChart").getContext("2d");
+    const chart = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: monthlyData.map(d => d.month),
+        datasets: [
+          {
+            type: "line",
+            label: "다중회귀 예측 물류 매출",
+            data: [],
+            borderColor: "#4f46e5",
+            backgroundColor: "#4f46e5",
+            borderWidth: 2.5,
+            tension: 0.22,
+            pointRadius: (ctx) => (ctx.dataIndex === 11 ? 7.5 : 4.5),
+            pointBackgroundColor: (ctx) => (ctx.dataIndex === 11 ? "#e11d48" : "#4f46e5"),
+            pointBorderColor: "#ffffff",
+            pointBorderWidth: 2,
+            order: 1
+          },
+          {
+            type: "bar",
+            label: "실제 물류 매출",
+            data: monthlyData.map(d => (d.actual_logistics !== null ? toEok(d.actual_logistics) : null)),
+            backgroundColor: monthlyData.map(d => (d.month === "11월" ? "rgba(251, 191, 36, 0.75)" : "rgba(148, 163, 184, 0.55)")),
+            borderColor: monthlyData.map(d => (d.month === "11월" ? "#d97706" : "#94a3b8")),
+            borderWidth: 1.5,
+            borderRadius: 6,
+            barPercentage: 0.58,
+            order: 2
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 200 },
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { usePointStyle: true, boxWidth: 8, font: { size: 11, weight: "600" } }
+          },
+          tooltip: {
+            backgroundColor: "rgba(15, 23, 42, 0.94)",
+            padding: 11,
+            callbacks: {
+              afterTitle: (items) => {
+                const idx = items[0].dataIndex;
+                const d = monthlyData[idx];
+                return `투입: 광고 ${fmtEok(d.ad_spend)} / 판촉 ${fmtEok(d.promo_spend)}`;
+              },
+              label: (ctx) => {
+                if (ctx.parsed.y === null) return null;
+                return `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)}억 원`;
+              },
+              footer: (items) => {
+                const idx = items[0].dataIndex;
+                const d = monthlyData[idx];
+                if (d.actual_logistics === null) return "※ 12월은 예산 계획 기준 예측치";
+                const m = regressionModels[currentModelKey];
+                const pred = m.const + m.b_ad * d.ad_spend + m.b_promo * d.promo_spend;
+                const residual = d.actual_logistics - pred;
+                const sign = residual >= 0 ? "+" : "";
+                return `실적 - 예측 잔차: ${sign}${fmtEok(residual)} 원`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { font: { size: 11, weight: "600" }, color: "#334155" }
+          },
+          y: {
+            min: 60,
+            max: 105,
+            title: { display: true, text: "물류 매출 (억 원)", font: { size: 12, weight: "700" }, color: "#334155" },
+            ticks: {
+              callback: (v) => v + "억",
+              font: { size: 11 }
+            },
+            grid: { color: "#f1f5f9" }
+          }
+        }
+      }
+    });
+
+    function updateDashboard() {
+      const m = regressionModels[currentModelKey];
+
+      // 1. 상단 KPI 업데이트
+      document.getElementById("kpiEquation").textContent =
+        `Y = ${m.b_ad.toFixed(2)}X₁ + ${m.b_promo.toFixed(2)}X₂ + ${fmtEok(m.const)}`;
+      document.getElementById("kpiR2").textContent = `${(m.r2 * 100).toFixed(1)}%`;
+      document.getElementById("kpiAdjR2").textContent = `(수정 R² ${(m.adj_r2 * 100).toFixed(1)}%)`;
+      document.getElementById("kpiBetaPromo").textContent = `판촉 β=${m.beta_promo.toFixed(2)}`;
+      document.getElementById("kpiBetaAd").textContent = `광고 β=${m.beta_ad.toFixed(2)}`;
+
+      const decData = monthlyData[11];
+      const decPred = m.const + m.b_ad * decData.ad_spend + m.b_promo * decData.promo_spend;
+      document.getElementById("kpiDecForecast").textContent = `${fmtEok(decPred)} 원`;
+
+      // 2. 차트 예측선 업데이트
+      const predictedSeries = monthlyData.map(d =>
+        toEok(m.const + m.b_ad * d.ad_spend + m.b_promo * d.promo_spend)
+      );
+      chart.data.datasets[0].data = predictedSeries;
+      chart.update();
+
+      // 3. 시뮬레이터 계산 및 UI 업데이트
+      const adWon = simAdEok * 100000000;
+      const promoWon = simPromoEok * 100000000;
+      const adContrib = m.b_ad * adWon;
+      const promoContrib = m.b_promo * promoWon;
+      const totalMonthPred = m.const + adContrib + promoContrib;
+      const totalYearPred = totalMonthPred * 12;
+
+      document.getElementById("adValLabel").textContent = `${simAdEok.toFixed(2)}억 원`;
+      document.getElementById("promoValLabel").textContent = `${simPromoEok.toFixed(2)}억 원`;
+
+      document.getElementById("breakConst").textContent = `${fmtEok(m.const)} 원`;
+      document.getElementById("breakAdLabel").textContent = `+ 광고비 기여 (${m.b_ad.toFixed(2)}×X₁)`;
+      document.getElementById("breakAdVal").textContent = `+${fmtEok(adContrib)} 원`;
+      document.getElementById("breakPromoLabel").textContent = `+ 판촉비 기여 (${m.b_promo.toFixed(2)}×X₂)`;
+      document.getElementById("breakPromoVal").textContent = `+${fmtEok(promoContrib)} 원`;
+      document.getElementById("breakTotalMonth").textContent = `${fmtEok(totalMonthPred)} 원`;
+      document.getElementById("breakTotalYear").textContent = `${fmtEok(totalYearPred, 1)} 원`;
+
+      // 프리셋 버튼 활성 상태 동기화
+      document.querySelectorAll(".preset-btn").forEach((btn) => {
+        const pAd = Number(btn.dataset.ad);
+        const pPromo = Number(btn.dataset.promo);
+        const isMatch = Math.abs(pAd - simAdEok) < 0.015 && Math.abs(pPromo - simPromoEok) < 0.02;
+        if (isMatch) {
+          btn.className = "preset-btn py-1.5 px-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white border border-indigo-600 leading-tight transition-colors";
+          btn.querySelector("span").className = "font-normal opacity-90";
+        } else {
+          btn.className = "preset-btn py-1.5 px-1.5 rounded-lg text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:border-indigo-400 leading-tight transition-colors";
+          btn.querySelector("span").className = "font-normal text-slate-500";
+        }
+      });
+    }
+
+    // 모형 전환 버튼 이벤트
+    document.getElementById("modelTabContainer").addEventListener("click", (e) => {
+      const btn = e.target.closest(".model-btn");
+      if (!btn) return;
+      document.querySelectorAll(".model-btn").forEach((b) => {
+        b.className = "model-btn px-3.5 py-2 rounded-lg text-xs md:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900";
+      });
+      btn.className = "model-btn px-3.5 py-2 rounded-lg text-xs md:text-sm font-bold transition-all bg-white text-indigo-600 shadow-sm";
+      currentModelKey = btn.dataset.model;
+      updateDashboard();
+    });
+
+    // 슬라이더 이벤트
+    document.getElementById("adSlider").addEventListener("input", (e) => {
+      simAdEok = Number(e.target.value);
+      updateDashboard();
+    });
+
+    document.getElementById("promoSlider").addEventListener("input", (e) => {
+      simPromoEok = Number(e.target.value);
+      updateDashboard();
+    });
+
+    // 프리셋 버튼 이벤트
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        simAdEok = Number(btn.dataset.ad);
+        simPromoEok = Number(btn.dataset.promo);
+        document.getElementById("adSlider").value = simAdEok.toFixed(2);
+        document.getElementById("promoSlider").value = simPromoEok.toFixed(2);
+        updateDashboard();
+      });
+    });
+
+    // 초기 렌더링
+    updateDashboard();
+  </script>
+</body>
+</html>
